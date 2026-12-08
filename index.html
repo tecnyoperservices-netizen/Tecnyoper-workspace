@@ -1,0 +1,2382 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TECNYOPER Sistemas Informáticos - Gestión Integral</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .tab-active { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #ffffff; box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.35); }
+    .tab-inactive { background-color: #ffffff; color: #475569; border: 1px solid #e2e8f0; }
+    .tab-inactive:hover { background-color: #f8fafc; color: #0f172a; }
+    .accordion-content { display: none; }
+    .accordion-content.open { display: block; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== PANTALLA DE BLOQUEO (PIN O CONTRASEÑA + RECUPERACIÓN OPUESTA) ==================== -->
+  <div id="lockScreen" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl border border-slate-200 text-center space-y-5 my-auto">
+      <div class="w-16 h-16 rounded-2xl bg-blue-600 text-white flex items-center justify-center text-3xl mx-auto shadow-lg shadow-blue-600/30">
+        🔐
+      </div>
+      <div>
+        <h2 id="unlockHeadingTitle" class="text-xl font-extrabold text-slate-900">Desbloquear con PIN</h2>
+        <p id="lockCompanyTitle" class="text-xs text-slate-500 mt-1">TECNYOPER Sistemas Informáticos</p>
+      </div>
+
+      <!-- Campo Principal Activo (PIN o Contraseña) -->
+      <div id="unlockPrimaryBlock" class="space-y-2 text-left">
+        <label id="unlockPrimaryLabel" for="unlockPrimaryInput" class="block text-xs font-bold text-slate-700">PIN de Seguridad</label>
+        <input id="unlockPrimaryInput" type="password" inputmode="numeric" maxlength="8" onkeydown="if(event.key==='Enter') attemptUnlock()" placeholder="••••" class="w-full text-center tracking-[0.4em] text-lg font-extrabold border-2 border-slate-200 focus:border-blue-600 focus:outline-none rounded-xl px-4 py-2.5" />
+      </div>
+
+      <!-- Campo de Respaldo / Olvido (Muestra el opuesto al método principal) -->
+      <div id="unlockRecoveryBlock" class="hidden space-y-2 text-left bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200">
+        <div class="flex items-center justify-between gap-2">
+          <label id="unlockRecoveryLabel" for="unlockRecoveryInput" class="block text-xs font-bold text-amber-950">Contraseña de Respaldo</label>
+          <button type="button" onclick="cancelRecoveryMode()" class="text-[11px] font-bold text-slate-600 hover:text-slate-900 underline">
+            Volver
+          </button>
+        </div>
+        <p id="unlockRecoveryHint" class="text-[11px] text-amber-900">Ingresa tu contraseña alternativa para recuperar el acceso.</p>
+        <input id="unlockRecoveryInput" type="password" onkeydown="if(event.key==='Enter') attemptUnlock()" placeholder="Ingresa tu método alternativo" class="w-full text-center text-sm font-bold border-2 border-amber-300 focus:border-amber-600 focus:outline-none rounded-xl px-4 py-2.5 bg-white" />
+      </div>
+
+      <p id="unlockError" class="text-xs text-rose-600 font-semibold hidden">Credencial incorrecta. Intenta de nuevo.</p>
+
+      <button type="button" onclick="attemptUnlock()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-md transition">
+        Desbloquear Sistema
+      </button>
+
+      <div id="unlockForgotContainer" class="pt-1">
+        <button type="button" id="forgotCredentialBtn" onclick="activateRecoveryMode()" class="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline transition">
+          ¿Olvidaste tu PIN? Usar contraseña
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BARRA SUPERIOR ==================== -->
+  <header class="bg-slate-900 text-white shadow-lg no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img id="headerLogo" src="" alt="Logo" class="h-10 w-10 rounded-xl object-contain bg-white p-1 hidden" />
+        <div>
+          <h1 id="headerCompanyName" class="text-base sm:text-lg font-extrabold tracking-tight text-white">TECNYOPER Sistemas Informáticos</h1>
+          <p class="text-[11px] text-slate-400">Facturación • Inventario • Clientes • Contabilidad • Cloud & Correo</p>
+        </div>
+      </div>
+
+      <!-- Controles Rápidos en el Menú Superior -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" onclick="handleMenuFirebaseAction()" id="menuFirebaseBtn" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold flex items-center gap-1.5 transition" title="Sincronización automática en tiempo real con Firebase">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="syncBtnText">Conectar Firebase</span>
+        </button>
+
+        <button type="button" onclick="lockApplication()" id="menuLockBtn" class="hidden px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold items-center gap-1 transition" title="Bloquear aplicación">
+          🔒 Bloquear
+        </button>
+
+        <button type="button" onclick="exportBackupJSON()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium">
+          Exportar JSON
+        </button>
+        <label class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium cursor-pointer">
+          Importar JSON
+          <input type="file" accept=".json,application/json" onchange="importBackupJSON(event)" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== NAVEGACIÓN POR PESTAÑAS ==================== -->
+  <nav class="max-w-7xl w-full mx-auto px-4 pt-4 no-print">
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <button type="button" onclick="switchTab('facturacion')" id="btn-tab-facturacion" class="tab-active py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <span>🧾</span> Facturación
+      </button>
+      <button type="button" onclick="switchTab('inventario')" id="btn-tab-inventario" class="tab-inactive py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <span>📦</span> Inventario
+      </button>
+      <button type="button" onclick="switchTab('clientes')" id="btn-tab-clientes" class="tab-inactive py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <span>👥</span> Clientes y Abonos
+      </button>
+      <button type="button" onclick="switchTab('contabilidad')" id="btn-tab-contabilidad" class="tab-inactive py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <span>📊</span> Contabilidad
+      </button>
+      <button type="button" onclick="switchTab('configuracion')" id="btn-tab-configuracion" class="tab-inactive py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 col-span-2 sm:col-span-1">
+        <span>⚙️</span> Configuración
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== CONTENEDOR PRINCIPAL ==================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- ==================== PESTAÑA 1: FACTURACIÓN ==================== -->
+    <section id="tab-facturacion" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Panel Izquierdo: Formulario de Documento -->
+        <div class="lg:col-span-5 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4 no-print">
+          <div class="flex items-center justify-between border-b pb-3">
+            <h2 class="font-extrabold text-slate-800 text-base">Nuevo Documento</h2>
+            <button type="button" onclick="openScannerModal('invoice')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              📷 Escanear QR / Barras
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="docType" class="block text-xs font-bold text-slate-600 mb-1">Tipo de Documento</label>
+              <select id="docType" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                <option value="FACTURA">Factura</option>
+                <option value="PROFORMA">Proforma</option>
+                <option value="COTIZACIÓN">Cotización</option>
+                <option value="RECIBO DE ABONO">Recibo de Abono</option>
+              </select>
+            </div>
+            <div>
+              <label for="docNumber" class="block text-xs font-bold text-slate-600 mb-1">N° Documento</label>
+              <input id="docNumber" type="text" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono font-bold" value="FAC-0001" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="docDate" class="block text-xs font-bold text-slate-600 mb-1">Fecha Emisión</label>
+              <input id="docDate" type="date" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="docDueDate" class="block text-xs font-bold text-slate-600 mb-1">Fecha Vencimiento</label>
+              <input id="docDueDate" type="date" onchange="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label for="docClientSelect" class="block text-xs font-bold text-slate-600">Cliente y Correo para Envío Automático</label>
+            <select id="docClientSelect" onchange="selectClientForDoc()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
+              <option value="">-- Seleccionar cliente registrado o escribir abajo --</option>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="docClientName" type="text" placeholder="Nombre del cliente" oninput="renderInvoicePreview()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+              <input id="docClientId" type="text" placeholder="Cédula / Teléfono" oninput="renderInvoicePreview()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <input id="docClientEmail" type="email" placeholder="Correo electrónico del cliente (para enviar PDF automático)" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-blue-50/40" />
+          </div>
+
+          <!-- Agregar Artículo -->
+          <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+            <label for="docProductSelect" class="block text-xs font-extrabold text-slate-700">Agregar Artículo / Servicio</label>
+            <select id="docProductSelect" onchange="fillProductLine()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white">
+              <option value="">-- Buscar en catálogo --</option>
+            </select>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="lineQty" type="number" min="1" step="any" value="1" placeholder="Cant." aria-label="Cantidad" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm" />
+              <input id="linePrice" type="number" min="0" step="0.01" placeholder="Precio Unit." aria-label="Precio unitario" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm" />
+              <input id="lineDiscount" type="number" min="0" step="0.01" value="0" placeholder="Desc." aria-label="Descuento" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm" />
+            </div>
+            <button type="button" onclick="addLineToDoc()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+              + Agregar Línea al Documento
+            </button>
+          </div>
+
+          <!-- Lista de Líneas Agregadas -->
+          <div id="docLinesList" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+
+          <!-- Impuestos y Pago -->
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t">
+            <div class="flex items-center gap-2">
+              <input id="docApplyIVA" type="checkbox" checked onchange="renderInvoicePreview()" class="h-4 w-4 text-blue-600 rounded" />
+              <label for="docApplyIVA" class="text-xs font-bold text-slate-700">Aplicar IVA (<span id="ivaRateLabel">13</span>%)</label>
+            </div>
+            <div>
+              <label for="docPaidAmount" class="block text-xs font-bold text-slate-600 mb-1">Abono / Pagado</label>
+              <input id="docPaidAmount" type="number" min="0" step="0.01" value="0" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm" />
+            </div>
+          </div>
+
+          <!-- Selector de Términos y Condiciones Generales (Opcionales) -->
+          <div class="pt-2 border-t">
+            <span class="block text-xs font-bold text-slate-600 mb-1">Añadir Términos Generales Opcionales</span>
+            <div id="optionalTermsCheckboxes" class="space-y-1 max-h-28 overflow-y-auto bg-slate-50 p-2.5 rounded-xl border text-xs"></div>
+          </div>
+
+          <!-- Notas Adicionales -->
+          <div>
+            <label for="docNotes" class="block text-xs font-bold text-slate-600 mb-1">Observaciones del Documento</label>
+            <textarea id="docNotes" rows="2" oninput="renderInvoicePreview()" class="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs" placeholder="Notas adicionales o detalles de garantía..."></textarea>
+          </div>
+
+          <!-- Botones de Acción -->
+          <div class="space-y-2 pt-2">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="saveDocument(false)" class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm">
+                💾 Guardar
+              </button>
+              <button type="button" onclick="downloadInvoicePDF()" class="py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm">
+                📄 PDF
+              </button>
+              <button type="button" onclick="downloadInvoicePNG()" class="py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-sm">
+                🖼️ Imagen
+              </button>
+            </div>
+            <button type="button" onclick="sendInvoiceEmailAutomatically()" id="btnAutoEmailInvoice" class="w-full py-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl text-xs font-extrabold shadow-md flex items-center justify-center gap-2 transition">
+              <span>✉️</span> Guardar y Enviar Factura PDF al Correo del Cliente
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel Derecho: Vista Previa Moderna (6 Plantillas) -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print shadow-sm">
+            <span class="text-xs font-extrabold text-slate-800">Vista Previa del Documento</span>
+            <div class="flex items-center gap-2">
+              <label for="quickTemplateSelect" class="text-xs font-semibold text-slate-500">Diseño Moderno:</label>
+              <select id="quickTemplateSelect" onchange="changeTemplate(this.value)" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50">
+                <option value="1">1. Aurora Azul Degradado</option>
+                <option value="2">2. Esmeralda Editorial</option>
+                <option value="3">3. Ejecutivo Pizarra & Oro</option>
+                <option value="4">4. Minimalista Nórdico</option>
+                <option value="5">5. Geométrico Cobalto</option>
+                <option value="6">6. Tech Cian & Grafito</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Lienzo Exportable -->
+          <div id="invoiceCaptureArea" class="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+            <div id="invoicePreviewContainer"></div>
+          </div>
+
+          <!-- Historial de Documentos Guardados -->
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 no-print shadow-sm">
+            <h3 class="text-sm font-extrabold text-slate-800 mb-3">Historial de Documentos Emitidos</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-100 text-slate-600 uppercase">
+                  <tr>
+                    <th class="p-2.5">N°</th>
+                    <th class="p-2.5">Tipo</th>
+                    <th class="p-2.5">Cliente</th>
+                    <th class="p-2.5">Fecha</th>
+                    <th class="p-2.5 text-right">Total</th>
+                    <th class="p-2.5 text-right">Saldo</th>
+                    <th class="p-2.5 text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="savedDocsTable" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 2: INVENTARIO ==================== -->
+    <section id="tab-inventario" class="hidden space-y-6">
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-800">Catálogo de Productos y Servicios</h2>
+            <p class="text-xs text-slate-500">Incluye códigos automáticos, escáner QR/barras y espacio opcional de observaciones por artículo</p>
+          </div>
+          <button type="button" onclick="openScannerModal('inventory')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm">
+            📷 Escanear Código QR / Barras
+          </button>
+        </div>
+
+        <form onsubmit="saveProduct(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-5">
+          <input type="hidden" id="prodEditId" />
+          <div>
+            <label for="prodCode" class="block text-xs font-bold text-slate-600 mb-1">Código (Auto/Manual)</label>
+            <input id="prodCode" type="text" placeholder="Ej. TEC-001" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="prodName" class="block text-xs font-bold text-slate-600 mb-1">Nombre del Artículo / Servicio *</label>
+            <input id="prodName" type="text" required placeholder="Ej. Mantenimiento Preventivo PC" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+          <div>
+            <label for="prodPrice" class="block text-xs font-bold text-slate-600 mb-1">Precio Venta *</label>
+            <input id="prodPrice" type="number" step="0.01" min="0" required placeholder="0.00" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+          <div>
+            <label for="prodStock" class="block text-xs font-bold text-slate-600 mb-1">Stock</label>
+            <input id="prodStock" type="number" value="1" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+          <div class="flex items-end">
+            <button type="submit" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm">
+              Guardar Artículo
+            </button>
+          </div>
+          <div class="sm:col-span-6">
+            <label for="prodNotes" class="block text-xs font-bold text-slate-600 mb-1">Observaciones del Artículo (Opcional — serie, garantía, proveedor, ubicación)</label>
+            <input id="prodNotes" type="text" placeholder="Ej. Garantía 12 meses, serie verificada, compatible con Windows 11..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+        </form>
+
+        <div class="mb-3">
+          <label for="inventorySearch" class="sr-only">Buscar en inventario</label>
+          <input id="inventorySearch" type="text" oninput="renderInventoryTable()" placeholder="Buscar por código, nombre u observaciones..." class="w-full sm:w-80 border border-slate-300 rounded-xl px-3.5 py-2 text-xs" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase">
+              <tr>
+                <th class="p-2.5">Código</th>
+                <th class="p-2.5">Artículo / Servicio</th>
+                <th class="p-2.5">Observaciones</th>
+                <th class="p-2.5 text-right">Precio</th>
+                <th class="p-2.5 text-center">Stock</th>
+                <th class="p-2.5 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 3: CLIENTES Y ABONOS ==================== -->
+    <section id="tab-clientes" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+          <h2 class="text-base font-extrabold text-slate-800">Registrar / Editar Cliente</h2>
+          <form onsubmit="saveClient(event)" class="space-y-3">
+            <input type="hidden" id="clientEditId" />
+            <div>
+              <label for="clientName" class="block text-xs font-bold text-slate-600 mb-1">Nombre Completo o Empresa *</label>
+              <input id="clientName" type="text" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="clientIdentification" class="block text-xs font-bold text-slate-600 mb-1">Identificación / Cédula</label>
+              <input id="clientIdentification" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="clientPhone" class="block text-xs font-bold text-slate-600 mb-1">Teléfono / WhatsApp</label>
+              <input id="clientPhone" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="clientEmail" class="block text-xs font-bold text-slate-600 mb-1">Correo Electrónico (Para envío automático de facturas)</label>
+              <input id="clientEmail" type="email" placeholder="cliente@correo.com" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="clientAddress" class="block text-xs font-bold text-slate-600 mb-1">Dirección</label>
+              <input id="clientAddress" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm">
+              Guardar Cliente
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-8 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <h2 class="text-base font-extrabold text-slate-800 mb-3">Directorio de Clientes y Estado de Cuenta</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-100 text-slate-600 uppercase">
+                <tr>
+                  <th class="p-2.5">Cliente</th>
+                  <th class="p-2.5">Contacto / Correo Asociado</th>
+                  <th class="p-2.5 text-right">Saldo Pendiente</th>
+                  <th class="p-2.5 text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="clientsTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 4: CONTABILIDAD ==================== -->
+    <section id="tab-contabilidad" class="hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-bold">Total Ingresos (Ventas + Abonos)</p>
+          <p id="accTotalIncome" class="text-2xl font-extrabold text-emerald-600 mt-1">₡0,00</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-bold">Total Gastos / Inversión / Insumos</p>
+          <p id="accTotalExpense" class="text-2xl font-extrabold text-rose-600 mt-1">₡0,00</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-bold">Balance Neto</p>
+          <p id="accNetBalance" class="text-2xl font-extrabold text-blue-700 mt-1">₡0,00</p>
+        </div>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-base font-extrabold text-slate-800 mb-3">Registro Diario de Movimientos Contables</h2>
+        <form onsubmit="addAccountingEntry(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-4">
+          <div>
+            <label for="accDate" class="block text-xs font-bold text-slate-600 mb-1">Fecha</label>
+            <input id="accDate" type="date" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+          <div>
+            <label for="accType" class="block text-xs font-bold text-slate-600 mb-1">Tipo</label>
+            <select id="accType" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white">
+              <option value="INGRESO">Ingreso / Venta</option>
+              <option value="GASTO">Gasto Operativo</option>
+              <option value="INVERSION">Inversión / Equipo</option>
+              <option value="INSUMOS">Compra de Insumos</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="accDesc" class="block text-xs font-bold text-slate-600 mb-1">Descripción *</label>
+            <input id="accDesc" type="text" required placeholder="Ej. Compra de repuestos o pago de servicio" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+          </div>
+          <div>
+            <label for="accAmount" class="block text-xs font-bold text-slate-600 mb-1">Monto *</label>
+            <div class="flex gap-2">
+              <input id="accAmount" type="number" step="0.01" min="0" required aria-label="Monto" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+              <button type="submit" aria-label="Agregar movimiento" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">+</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 uppercase">
+              <tr>
+                <th class="p-2.5">Fecha</th>
+                <th class="p-2.5">Categoría</th>
+                <th class="p-2.5">Descripción</th>
+                <th class="p-2.5 text-right">Monto</th>
+                <th class="p-2.5 text-center">Eliminar</th>
+              </tr>
+            </thead>
+            <tbody id="accountingTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 5: CONFIGURACIÓN (ESTILO DESPLEGABLE) ==================== -->
+    <section id="tab-configuracion" class="hidden max-w-4xl mx-auto space-y-3">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-800">Configuración de la Aplicación</h2>
+          <p class="text-xs text-slate-500">Despliega cada sección para personalizar doble seguridad, envío automático de correos, Firebase y plantillas</p>
+        </div>
+        <button type="button" onclick="saveAllSettings()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md">
+          HECHO / Guardar Cambios
+        </button>
+      </div>
+
+      <!-- 1. SEGURIDAD DE ACCESO: PIN O CONTRASEÑA + RECUPERACIÓN OPUESTA -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-seguridad')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">🔐</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Acceso con PIN o Contraseña (Sin Código por Correo)</h3>
+              <p class="text-xs text-slate-500">Elige si deseas entrar con PIN o contraseña; si olvidas el principal, te pedirá el método opuesto</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-seguridad" class="accordion-content open px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+          <div class="flex items-center justify-between bg-blue-50/70 p-3.5 rounded-xl border border-blue-200">
+            <div>
+              <label for="cfgLockEnabled" class="text-xs font-bold text-slate-900 block">Activar bloqueo de seguridad al abrir la aplicación</label>
+              <p class="text-[11px] text-slate-600">Pedirá únicamente tu método principal elegido (PIN o Contraseña), nunca ambos a la vez</p>
+            </div>
+            <input type="checkbox" id="cfgLockEnabled" class="h-5 w-5 text-blue-600 rounded" />
+          </div>
+
+          <div>
+            <label for="cfgAuthMethod" class="block text-xs font-bold text-slate-700 mb-1">Método Principal para Desbloquear</label>
+            <select id="cfgAuthMethod" onchange="updateAuthMethodPreview()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white">
+              <option value="pin">PIN (Respaldo al olvidar: Contraseña)</option>
+              <option value="password">Contraseña (Respaldo al olvidar: PIN)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="cfgAppPin" class="block text-xs font-bold text-slate-600 mb-1">PIN (4 a 8 dígitos)</label>
+              <input id="cfgAppPin" type="password" inputmode="numeric" maxlength="8" placeholder="Ej. 2026" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label for="cfgAppPassword" class="block text-xs font-bold text-slate-600 mb-1">Contraseña</label>
+              <input id="cfgAppPassword" type="password" placeholder="Escribe tu contraseña de acceso o respaldo" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border">
+            <p id="authMethodSummaryText" class="text-[11px] text-slate-600">Principal: <strong>PIN</strong> • Si olvidas el PIN, se pedirá la <strong>Contraseña</strong>.</p>
+            <button type="button" onclick="saveAllSettings(); lockApplication();" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold">
+              Guardar y Probar Bloqueo Ahora
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SERVICIO DE ENVÍO AUTOMÁTICO DE CORREOS (FACTURAS PDF Y CÓDIGOS OTP) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-emailjs')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">📧</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Configuración de Envío Automático de Correos (Facturas PDF y Códigos)</h3>
+              <p class="text-xs text-slate-500">Conecta EmailJS (gratis, sin servidor) para enviar facturas con PDF adjunto y códigos de seguridad en 1 clic</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-emailjs" class="accordion-content open px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
+          <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] text-indigo-950 space-y-1">
+            <p class="font-bold">¿Cómo funciona el envío automático sin servidor desde GitHub Pages?</p>
+            <p>Usa tu cuenta gratuita de <strong>EmailJS.com</strong> vinculada a <code>tecnyoperservices@gmail.com</code>. Pega tus 3 claves abajo para que tanto los códigos de seguridad como las facturas con PDF se envíen de forma 100% automática.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="cfgEmailJsPublicKey" class="block text-xs font-bold text-slate-600 mb-1">Public Key (EmailJS)</label>
+              <input id="cfgEmailJsPublicKey" type="text" placeholder="Ej. user_xxxxxxxxx" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label for="cfgEmailJsServiceId" class="block text-xs font-bold text-slate-600 mb-1">Service ID</label>
+              <input id="cfgEmailJsServiceId" type="text" placeholder="Ej. service_xxxxxxx" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label for="cfgEmailJsTemplateId" class="block text-xs font-bold text-slate-600 mb-1">Template ID</label>
+              <input id="cfgEmailJsTemplateId" type="text" placeholder="Ej. template_xxxxxx" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Variables enviadas a la plantilla EmailJS: <code>{{to_email}}</code>, <code>{{to_name}}</code>, <code>{{subject}}</code>, <code>{{message}}</code>, <code>{{security_code}}</code>, <code>{{doc_number}}</code>, <code>{{total_amount}}</code> y adjunto <code>pdf_base64</code>.</p>
+        </div>
+      </div>
+
+      <!-- 3. SINCRONIZACIÓN AUTOMÁTICA EN TIEMPO REAL (FIREBASE REALTIME DATABASE) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-firebase')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">☁️</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Sincronización Automática en Tiempo Real (Firebase)</h3>
+              <p class="text-xs text-slate-500">Sincroniza automáticamente entre iPhone, Android, Tablet y PC cada vez que ocurre un cambio</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-firebase" class="accordion-content open px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
+          <div>
+            <label for="cfgFirebaseUrl" class="block text-xs font-bold text-slate-600 mb-1">URL de Firebase Realtime Database</label>
+            <input id="cfgFirebaseUrl" type="url" placeholder="https://tu-proyecto-default-rtdb.firebaseio.com" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+          </div>
+          <div class="flex items-center justify-between bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
+            <div>
+              <label for="cfgAutoSync" class="text-xs font-bold text-emerald-900 block">Sincronización Automática Continua</label>
+              <p class="text-[11px] text-emerald-700">Sube cambios al instante y descarga actualizaciones remotas automáticamente cada 4 segundos</p>
+            </div>
+            <input type="checkbox" id="cfgAutoSync" checked class="h-5 w-5 text-emerald-600 rounded" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="saveAllSettings(); syncPushToFirebase();" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">
+              ⬆️ Guardar URL y Subir Datos Ahora
+            </button>
+            <button type="button" onclick="syncPullFromFirebase()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold">
+              ⬇️ Descargar desde la Nube
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. AJUSTES PRIMARIOS Y LOCALIZACIÓN -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-primarios')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">🌍</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Ajustes Primarios y Localización</h3>
+              <p class="text-xs text-slate-500">País, moneda, formato numérico, formato de fecha, datos de empresa, logo y firma</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-primarios" class="accordion-content px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="cfgCompanyName" class="block text-xs font-bold text-slate-600 mb-1">Nombre Comercial / Empresa</label>
+              <input id="cfgCompanyName" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgTaxId" class="block text-xs font-bold text-slate-600 mb-1">Identificación Fiscal (Cédula Jurídica / Física / TIN)</label>
+              <input id="cfgTaxId" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgCompanyPhone" class="block text-xs font-bold text-slate-600 mb-1">Teléfono / WhatsApp Empresa</label>
+              <input id="cfgCompanyPhone" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgCompanyAddress" class="block text-xs font-bold text-slate-600 mb-1">Correo / Dirección</label>
+              <input id="cfgCompanyAddress" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t">
+            <div>
+              <label for="cfgCountry" class="block text-xs font-bold text-slate-600 mb-1">País</label>
+              <select id="cfgCountry" onchange="applyCountryDefaults()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="CR">Costa Rica</option>
+                <option value="US">Estados Unidos</option>
+                <option value="PA">Panamá</option>
+                <option value="NI">Nicaragua</option>
+                <option value="MX">México</option>
+                <option value="ES">España</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfgFiscalYear" class="block text-xs font-bold text-slate-600 mb-1">Rango del Año Fiscal</label>
+              <select id="cfgFiscalYear" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="1 de enero - 31 de diciembre">1 de enero - 31 de diciembre</option>
+                <option value="1 de octubre - 30 de septiembre">1 de octubre - 30 de septiembre</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t">
+            <div>
+              <label for="cfgCurrencySymbol" class="block text-xs font-bold text-slate-600 mb-1">Símbolo / Prefijo de Moneda</label>
+              <select id="cfgCurrencySymbol" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="₡">₡ (Colón Costarricense - CRC)</option>
+                <option value="$">$ (Dólar - USD)</option>
+                <option value="€">€ (Euro - EUR)</option>
+                <option value="C$">C$ (Córdoba - NIO)</option>
+                <option value="B/.">B/. (Balboa - PAB)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfgNumberFormat" class="block text-xs font-bold text-slate-600 mb-1">Formato Numérico</label>
+              <select id="cfgNumberFormat" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="es-CR">1 000 000,00 (Coma decimal)</option>
+                <option value="en-US">1,000,000.00 (Punto decimal)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfgDateFormat" class="block text-xs font-bold text-slate-600 mb-1">Formato de Fecha</label>
+              <select id="cfgDateFormat" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="DD-MM-YYYY">DD-MM-YYYY</option>
+                <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Subida de Logo y Firma -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t">
+            <div>
+              <label for="cfgLogoFile" class="block text-xs font-bold text-slate-600 mb-1">Logotipo de la Empresa</label>
+              <input id="cfgLogoFile" type="file" accept="image/*" onchange="handleImageUpload(event, 'logo')" class="w-full text-xs border border-slate-300 rounded-xl p-1.5" />
+            </div>
+            <div>
+              <label for="cfgSignatureFile" class="block text-xs font-bold text-slate-600 mb-1">Imagen de Firma Autorizada</label>
+              <input id="cfgSignatureFile" type="file" accept="image/*" onchange="handleImageUpload(event, 'signature')" class="w-full text-xs border border-slate-300 rounded-xl p-1.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. PLANTILLAS MODERNAS DE FACTURA (6 Diseños) Y ELEMENTOS EN PDF -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-plantillas')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">🎨</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Plantillas Modernas de Factura (6 Diseños) y Columnas PDF</h3>
+              <p class="text-xs text-slate-500">Elige entre 6 diseños visuales modernos y configura qué elementos aparecen en el PDF</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-plantillas" class="accordion-content px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+          <span class="block text-xs font-bold text-slate-700">Selecciona el Diseño Moderno de Factura:</span>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="templateSelectorGrid"></div>
+
+          <div class="pt-3 border-t">
+            <span class="block text-xs font-bold text-slate-700 mb-2">Mostrar elementos en el documento / PDF:</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Columna N° Línea / Código</span>
+                <input type="checkbox" id="visCode" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Columna Cantidad</span>
+                <input type="checkbox" id="visQty" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Columna Precio Unitario / Tarifa</span>
+                <input type="checkbox" id="visPrice" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Columna Descuento por Artículo</span>
+                <input type="checkbox" id="visDiscount" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Sección de Firma</span>
+                <input type="checkbox" id="visSignature" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Encabezado Comercial Completo</span>
+                <input type="checkbox" id="visHeader" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Saldo y Cantidad Pagada</span>
+                <input type="checkbox" id="visBalance" checked class="h-4 w-4 text-blue-600" />
+              </label>
+              <label class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">
+                <span>Mostrar Detalles Bancarios en Factura</span>
+                <input type="checkbox" id="visBank" checked class="h-4 w-4 text-blue-600" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. IMPUESTOS Y CONFIGURACIÓN DE DESCUENTOS -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-descuentos')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">🏷️</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Impuestos (IVA) y Configuración de Descuentos</h3>
+              <p class="text-xs text-slate-500">Define el porcentaje de IVA y el modo de descuento (por porcentaje o monto manual)</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-descuentos" class="accordion-content px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="cfgIvaRate" class="block text-xs font-bold text-slate-600 mb-1">Porcentaje de IVA Predeterminado (%)</label>
+              <input id="cfgIvaRate" type="number" step="0.1" value="13" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgDiscountMode" class="block text-xs font-bold text-slate-600 mb-1">Modo de Cálculo de Descuentos</label>
+              <select id="cfgDiscountMode" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                <option value="percent">Por Porcentaje (% sobre el artículo)</option>
+                <option value="manual">Manual (Monto fijo directo en moneda)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. DETALLES BANCARIOS Y SINPE MÓVIL -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-bancos')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">🏦</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Detalles Bancarios y Métodos de Pago</h3>
+              <p class="text-xs text-slate-500">Cuentas IBAN, Banco, Titular y número SINPE Móvil para mostrar en facturas</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-bancos" class="accordion-content px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="cfgBankName" class="block text-xs font-bold text-slate-600 mb-1">Banco</label>
+              <input id="cfgBankName" type="text" placeholder="Ej. Banco Nacional / BCR / BAC" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgBankHolder" class="block text-xs font-bold text-slate-600 mb-1">Titular de la Cuenta</label>
+              <input id="cfgBankHolder" type="text" placeholder="Nombre del titular" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="cfgBankIban" class="block text-xs font-bold text-slate-600 mb-1">Cuenta IBAN / Número de Cuenta</label>
+              <input id="cfgBankIban" type="text" placeholder="CR00 0000 0000 0000 0000 00" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label for="cfgSinpe" class="block text-xs font-bold text-slate-600 mb-1">SINPE Móvil</label>
+              <input id="cfgSinpe" type="text" placeholder="Ej. 8888-8888" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. TÉRMINOS Y CONDICIONES -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <button type="button" onclick="toggleAccordion('acc-terminos')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+          <div class="flex items-center gap-3">
+            <span class="text-lg">📜</span>
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Tenga en cuenta / Términos y Condiciones</h3>
+              <p class="text-xs text-slate-500">Administra cláusulas Por Defecto (automáticas) y Generales (opcionales al facturar)</p>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-sm">▼</span>
+        </button>
+        <div id="acc-terminos" class="accordion-content px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+          <div class="flex gap-2">
+            <input id="newTermText" type="text" placeholder="Escribe un nuevo término, garantía o forma de pago..." aria-label="Nuevo término o condición" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+            <select id="newTermType" aria-label="Tipo de término" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs">
+              <option value="default">Por defecto</option>
+              <option value="general">General (Opcional)</option>
+            </select>
+            <button type="button" onclick="addTermItem()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">
+              + Agregar
+            </button>
+          </div>
+
+          <div>
+            <h4 class="text-xs font-bold text-slate-700 uppercase mb-1.5">Por Defecto (Se agregan automáticamente a nuevas facturas)</h4>
+            <div id="defaultTermsList" class="space-y-1.5"></div>
+          </div>
+
+          <div class="pt-2 border-t">
+            <h4 class="text-xs font-bold text-slate-700 uppercase mb-1.5">Generales (Disponibles como opción al crear factura)</h4>
+            <div id="generalTermsList" class="space-y-1.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Escáner QR / Código de Barras -->
+  <div id="scannerModal" class="fixed inset-0 bg-slate-900/75 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 class="font-bold text-sm text-slate-800">Escáner de Código QR / Barras</h3>
+        <button type="button" onclick="closeScannerModal()" aria-label="Cerrar escáner" class="text-slate-400 hover:text-slate-700 font-bold text-lg">&times;</button>
+      </div>
+      <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-slate-100"></div>
+      <div class="flex gap-2">
+        <input id="manualScanInput" type="text" placeholder="O escribe/pega el código manualmente..." aria-label="Código manual" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono" />
+        <button type="button" onclick="processScannedCode(document.getElementById('manualScanInput').value)" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold">
+          Usar Código
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Notificación / Confirmación (Reemplaza alert/confirm nativos para evitar bloqueos en iframe o webviews) -->
+  <div id="appNoticeModal" class="fixed inset-0 bg-slate-950/60 hidden items-center justify-center z-[60] p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-200">
+      <div class="flex items-start gap-3">
+        <span id="noticeIcon" class="text-xl leading-none mt-0.5">ℹ️</span>
+        <div class="space-y-1 flex-1">
+          <h3 id="noticeTitle" class="font-extrabold text-sm text-slate-900">Aviso</h3>
+          <p id="noticeMessage" class="text-xs text-slate-600 leading-relaxed whitespace-pre-line"></p>
+        </div>
+      </div>
+      <div id="noticeActions" class="flex justify-end gap-2 pt-2">
+        <button type="button" id="noticeCancelBtn" class="hidden px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+          Cancelar
+        </button>
+        <button type="button" id="noticeOkBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+          Aceptar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== UTILIDADES DE INTERFAZ Y SEGURIDAD ====================
+    function escapeHTML(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showNotice(message, title = "Aviso", icon = "ℹ️") {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("appNoticeModal");
+        document.getElementById("noticeIcon").textContent = icon;
+        document.getElementById("noticeTitle").textContent = title;
+        document.getElementById("noticeMessage").textContent = message;
+
+        const cancelBtn = document.getElementById("noticeCancelBtn");
+        const okBtn = document.getElementById("noticeOkBtn");
+        cancelBtn.classList.add("hidden");
+        okBtn.textContent = "Aceptar";
+
+        const cleanup = () => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          okBtn.onclick = null;
+          resolve(true);
+        };
+
+        okBtn.onclick = cleanup;
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+        okBtn.focus();
+      });
+    }
+
+    function showConfirm(message, title = "Confirmar acción") {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("appNoticeModal");
+        document.getElementById("noticeIcon").textContent = "⚠️";
+        document.getElementById("noticeTitle").textContent = title;
+        document.getElementById("noticeMessage").textContent = message;
+
+        const cancelBtn = document.getElementById("noticeCancelBtn");
+        const okBtn = document.getElementById("noticeOkBtn");
+        cancelBtn.classList.remove("hidden");
+        cancelBtn.textContent = "Cancelar";
+        okBtn.textContent = "Confirmar";
+
+        const finish = (result) => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          resolve(result);
+        };
+
+        okBtn.onclick = () => finish(true);
+        cancelBtn.onclick = () => finish(false);
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+        okBtn.focus();
+      });
+    }
+
+    // ==================== ESTADO INICIAL Y DATOS PRECARGADOS ====================
+    const DEFAULT_STATE = {
+      lastUpdated: 0,
+      settings: {
+        companyName: "TECNYOPER Sistemas Informáticos",
+        taxId: "3-101-000000",
+        companyPhone: "8888-8888",
+        companyAddress: "Costa Rica",
+        country: "CR",
+        fiscalYear: "1 de enero - 31 de diciembre",
+        currencySymbol: "₡",
+        numberFormat: "es-CR",
+        dateFormat: "DD-MM-YYYY",
+        templateId: 1,
+        ivaRate: 13,
+        discountMode: "percent",
+        bankName: "Banco Nacional / BCR",
+        bankHolder: "Luis Granados Aguilar",
+        bankIban: "CR00 0151 0000 0000 0000 00",
+        sinpe: "8888-8888",
+        firebaseUrl: "",
+        autoSync: true,
+        lockEnabled: false,
+        authMethod: "pin", // "pin" | "password"
+        appPin: "",
+        appPassword: "",
+        securityEmail: "tecnyoperservices@gmail.com",
+        requireEmailOtp: false,
+        emailJsPublicKey: "",
+        emailJsServiceId: "",
+        emailJsTemplateId: "",
+        logoDataUrl: "",
+        signatureDataUrl: "",
+        visibility: {
+          code: true,
+          qty: true,
+          price: true,
+          discount: true,
+          signature: true,
+          header: true,
+          balance: true,
+          bank: true
+        },
+        terms: [
+          { id: "t1", text: "¡Gracias por su preferencia, estamos para servirle!", isDefault: true },
+          { id: "t2", text: "Forma de pago: SINPE Móvil / Transferencia bancaria / Efectivo", isDefault: false },
+          { id: "t3", text: "Garantía 1 año en Disco SSD por defectos de fábrica", isDefault: false },
+          { id: "t4", text: "Regalía: Compresor de archivos 7-Zip / WinRAR configurado", isDefault: false },
+          { id: "t5", text: "Descuento aplicado por acuerdo con cliente frecuente", isDefault: false }
+        ]
+      },
+      products: [
+        { id: "p1", code: "TEC-001", name: "Mantenimiento Preventivo y Limpieza Interna PC/Laptop", price: 15000, stock: 50, notes: "Incluye cambio de pasta térmica y optimización de sistema" },
+        { id: "p2", code: "TEC-002", name: "Formateo e Instalación de Sistema Operativo + Paquete Básico", price: 20000, stock: 50, notes: "Respaldo de información incluido" },
+        { id: "p3", code: "TEC-003", name: "Disco Sólido SSD 480GB SATA / NVMe + Instalación", price: 32000, stock: 12, notes: "Garantía 1 año Disco SSD" },
+        { id: "p4", code: "TEC-004", name: "Licencia Digital Windows 11 Pro / Home Original", price: 12500, stock: 25, notes: "Activación permanente vinculada a equipo" }
+      ],
+      clients: [
+        { id: "c1", name: "Cliente Contado / General", identification: "0-0000-0000", phone: "8888-0000", email: "tecnyoperservices@gmail.com", address: "Costa Rica" }
+      ],
+      documents: [],
+      accounting: [
+        { id: "a1", date: new Date().toISOString().slice(0, 10), type: "INGRESO", desc: "Saldo inicial de operaciones TECNYOPER", amount: 50000 }
+      ]
+    };
+
+    const TEMPLATES = [
+      { id: 1, name: "1. Aurora Azul Degradado", color: "#1d4ed8", grad: "linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%)", accent: "#eff6ff", style: "aurora" },
+      { id: 2, name: "2. Esmeralda Editorial", color: "#047857", grad: "linear-gradient(135deg, #064e3b 0%, #059669 100%)", accent: "#ecfdf5", style: "editorial" },
+      { id: 3, name: "3. Ejecutivo Pizarra & Oro", color: "#b45309", grad: "linear-gradient(135deg, #18181b 0%, #27272a 100%)", accent: "#fef3c7", style: "executive" },
+      { id: 4, name: "4. Minimalista Nórdico", color: "#4f46e5", grad: "#4f46e5", accent: "#eef2ff", style: "nordic" },
+      { id: 5, name: "5. Geométrico Cobalto", color: "#0369a1", grad: "linear-gradient(120deg, #0284c7 0%, #1e40af 100%)", accent: "#f0f9ff", style: "geometric" },
+      { id: 6, name: "6. Tech Cian & Grafito", color: "#0e7490", grad: "linear-gradient(135deg, #0f172a 0%, #0e7490 100%)", accent: "#ecfeff", style: "tech" }
+    ];
+
+    function cloneDefaultState() {
+      const copy = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      copy.accounting[0].date = new Date().toISOString().slice(0, 10);
+      return copy;
+    }
+
+    function loadInitialState() {
+      try {
+        const raw = localStorage.getItem("tecnyoper_state_v4");
+        if (!raw) return cloneDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return cloneDefaultState();
+        const base = cloneDefaultState();
+        return {
+          ...base,
+          ...parsed,
+          settings: {
+            ...base.settings,
+            ...(parsed.settings || {}),
+            visibility: {
+              ...base.settings.visibility,
+              ...((parsed.settings && parsed.settings.visibility) || {})
+            },
+            terms: Array.isArray(parsed.settings && parsed.settings.terms)
+              ? parsed.settings.terms
+              : base.settings.terms
+          },
+          products: Array.isArray(parsed.products) ? parsed.products : base.products,
+          clients: Array.isArray(parsed.clients) ? parsed.clients : base.clients,
+          documents: Array.isArray(parsed.documents) ? parsed.documents : base.documents,
+          accounting: Array.isArray(parsed.accounting) ? parsed.accounting : base.accounting
+        };
+      } catch (e) {
+        return cloneDefaultState();
+      }
+    }
+
+    let appState = loadInitialState();
+    let currentDocLines = [];
+    let selectedOptionalTerms = [];
+    let scannerMode = "invoice";
+    let html5QrCode = null;
+    let autoSyncInterval = null;
+    let isUnlocked = false;
+    let recoveryModeActive = false;
+
+    function persistState() {
+      appState.lastUpdated = Date.now();
+      try {
+        localStorage.setItem("tecnyoper_state_v4", JSON.stringify(appState));
+      } catch (e) {
+        // Si el logo/firma en base64 supera la cuota de localStorage, guarda sin imágenes pesadas
+        try {
+          const slim = JSON.parse(JSON.stringify(appState));
+          slim.settings.logoDataUrl = "";
+          slim.settings.signatureDataUrl = "";
+          localStorage.setItem("tecnyoper_state_v4", JSON.stringify(slim));
+        } catch (err2) {}
+      }
+      if (appState.settings.firebaseUrl && appState.settings.autoSync !== false) {
+        syncPushToFirebase(true);
+      }
+    }
+
+    // ==================== SEGURIDAD: PIN O CONTRASEÑA + RECUPERACIÓN OPUESTA ====================
+    function getEffectiveAuthMethod() {
+      const s = appState.settings;
+      const hasPin = !!(s.appPin && s.appPin.trim() !== "");
+      const hasPwd = !!(s.appPassword && s.appPassword.trim() !== "");
+      if (s.authMethod === "password" && hasPwd) return "password";
+      if (s.authMethod === "pin" && hasPin) return "pin";
+      if (hasPin) return "pin";
+      if (hasPwd) return "password";
+      return "pin";
+    }
+
+    function updateAuthMethodPreview() {
+      const method = document.getElementById("cfgAuthMethod").value;
+      const summary = document.getElementById("authMethodSummaryText");
+      if (method === "password") {
+        summary.innerHTML = "Principal: <strong>Contraseña</strong> • Si olvidas la contraseña, se pedirá el <strong>PIN</strong>.";
+      } else {
+        summary.innerHTML = "Principal: <strong>PIN</strong> • Si olvidas el PIN, se pedirá la <strong>Contraseña</strong>.";
+      }
+    }
+
+    function checkLockOnStartup() {
+      const s = appState.settings;
+      const hasAnyCred = !!(s.appPin && s.appPin.trim() !== "") || !!(s.appPassword && s.appPassword.trim() !== "");
+      if (s.lockEnabled && hasAnyCred && !isUnlocked) {
+        lockApplication();
+      }
+    }
+
+    function configureUnlockInputsForMode() {
+      const s = appState.settings;
+      const primaryMethod = getEffectiveAuthMethod();
+      const primaryInput = document.getElementById("unlockPrimaryInput");
+      const primaryLabel = document.getElementById("unlockPrimaryLabel");
+      const primaryBlock = document.getElementById("unlockPrimaryBlock");
+      const recoveryBlock = document.getElementById("unlockRecoveryBlock");
+      const recoveryInput = document.getElementById("unlockRecoveryInput");
+      const recoveryLabel = document.getElementById("unlockRecoveryLabel");
+      const recoveryHint = document.getElementById("unlockRecoveryHint");
+      const forgotContainer = document.getElementById("unlockForgotContainer");
+      const forgotBtn = document.getElementById("forgotCredentialBtn");
+      const heading = document.getElementById("unlockHeadingTitle");
+
+      const oppositeMethod = primaryMethod === "pin" ? "password" : "pin";
+      const hasOpposite = oppositeMethod === "pin"
+        ? !!(s.appPin && s.appPin.trim() !== "")
+        : !!(s.appPassword && s.appPassword.trim() !== "");
+
+      if (primaryMethod === "pin") {
+        heading.textContent = "Desbloquear con PIN";
+        primaryLabel.textContent = "PIN";
+        primaryInput.inputMode = "numeric";
+        primaryInput.maxLength = 8;
+        primaryInput.placeholder = "••••";
+        primaryInput.className = "w-full text-center tracking-[0.4em] text-lg font-extrabold border-2 border-slate-200 focus:border-blue-600 focus:outline-none rounded-xl px-4 py-2.5";
+      } else {
+        heading.textContent = "Desbloquear con Contraseña";
+        primaryLabel.textContent = "Contraseña";
+        primaryInput.inputMode = "text";
+        primaryInput.removeAttribute("maxLength");
+        primaryInput.placeholder = "Escribe tu contraseña";
+        primaryInput.className = "w-full text-center text-base font-bold border-2 border-slate-200 focus:border-blue-600 focus:outline-none rounded-xl px-4 py-2.5";
+      }
+
+      if (recoveryModeActive) {
+        primaryBlock.classList.add("hidden");
+        recoveryBlock.classList.remove("hidden");
+        forgotContainer.classList.add("hidden");
+        if (oppositeMethod === "pin") {
+          heading.textContent = "Recuperar acceso con PIN";
+          recoveryLabel.textContent = "PIN de Respaldo";
+          recoveryHint.textContent = "Ingresa el PIN configurado para desbloquear.";
+          recoveryInput.inputMode = "numeric";
+          recoveryInput.maxLength = 8;
+          recoveryInput.placeholder = "••••";
+          recoveryInput.className = "w-full text-center tracking-[0.4em] text-lg font-extrabold border-2 border-amber-300 focus:border-amber-600 focus:outline-none rounded-xl px-4 py-2.5 bg-white";
+        } else {
+          heading.textContent = "Recuperar acceso con Contraseña";
+          recoveryLabel.textContent = "Contraseña de Respaldo";
+          recoveryHint.textContent = "Ingresa la contraseña configurada para desbloquear.";
+          recoveryInput.inputMode = "text";
+          recoveryInput.removeAttribute("maxLength");
+          recoveryInput.placeholder = "Escribe tu contraseña";
+          recoveryInput.className = "w-full text-center text-base font-bold border-2 border-amber-300 focus:border-amber-600 focus:outline-none rounded-xl px-4 py-2.5 bg-white";
+        }
+      } else {
+        primaryBlock.classList.remove("hidden");
+        recoveryBlock.classList.add("hidden");
+        if (hasOpposite) {
+          forgotContainer.classList.remove("hidden");
+          forgotBtn.textContent = primaryMethod === "pin"
+            ? "¿Olvidaste tu PIN? Usar contraseña"
+            : "¿Olvidaste tu contraseña? Usar PIN";
+        } else {
+          forgotContainer.classList.add("hidden");
+        }
+      }
+    }
+
+    function lockApplication() {
+      const s = appState.settings;
+      const hasAnyCred = !!(s.appPin && s.appPin.trim() !== "") || !!(s.appPassword && s.appPassword.trim() !== "");
+      if (!hasAnyCred) {
+        showNotice("Configura primero un PIN o una contraseña en Configuración antes de bloquear.", "Sin credencial", "⚠️");
+        return;
+      }
+
+      isUnlocked = false;
+      recoveryModeActive = false;
+      document.getElementById("lockCompanyTitle").textContent = s.companyName || "TECNYOPER Sistemas Informáticos";
+      document.getElementById("unlockPrimaryInput").value = "";
+      document.getElementById("unlockRecoveryInput").value = "";
+      document.getElementById("unlockError").classList.add("hidden");
+
+      configureUnlockInputsForMode();
+
+      document.getElementById("lockScreen").classList.remove("hidden");
+      document.getElementById("lockScreen").classList.add("flex");
+      document.getElementById("unlockPrimaryInput").focus();
+    }
+
+    function activateRecoveryMode() {
+      recoveryModeActive = true;
+      document.getElementById("unlockError").classList.add("hidden");
+      document.getElementById("unlockRecoveryInput").value = "";
+      configureUnlockInputsForMode();
+      document.getElementById("unlockRecoveryInput").focus();
+    }
+
+    function cancelRecoveryMode() {
+      recoveryModeActive = false;
+      document.getElementById("unlockError").classList.add("hidden");
+      document.getElementById("unlockRecoveryInput").value = "";
+      configureUnlockInputsForMode();
+      document.getElementById("unlockPrimaryInput").focus();
+    }
+
+    function attemptUnlock() {
+      const s = appState.settings;
+      const primaryMethod = getEffectiveAuthMethod();
+      const oppositeMethod = primaryMethod === "pin" ? "password" : "pin";
+
+      let valid = false;
+      if (recoveryModeActive) {
+        const val = document.getElementById("unlockRecoveryInput").value.trim();
+        if (oppositeMethod === "pin") {
+          valid = !!(s.appPin && val === s.appPin.trim());
+        } else {
+          valid = !!(s.appPassword && val === s.appPassword.trim());
+        }
+      } else {
+        const val = document.getElementById("unlockPrimaryInput").value.trim();
+        if (primaryMethod === "pin") {
+          valid = !!(s.appPin && val === s.appPin.trim());
+        } else {
+          valid = !!(s.appPassword && val === s.appPassword.trim());
+        }
+      }
+
+      if (valid) {
+        isUnlocked = true;
+        recoveryModeActive = false;
+        document.getElementById("unlockPrimaryInput").value = "";
+        document.getElementById("unlockRecoveryInput").value = "";
+        document.getElementById("lockScreen").classList.add("hidden");
+        document.getElementById("lockScreen").classList.remove("flex");
+      } else {
+        document.getElementById("unlockError").classList.remove("hidden");
+      }
+    }
+
+    // ==================== NAVEGACIÓN Y ACORDEONES ====================
+    function switchTab(tabId) {
+      ["facturacion", "inventario", "clientes", "contabilidad", "configuracion"].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.add("hidden");
+        const btn = document.getElementById(`btn-tab-${id}`);
+        btn.classList.remove("tab-active");
+        btn.classList.add("tab-inactive");
+      });
+      document.getElementById(`tab-${tabId}`).classList.remove("hidden");
+      const activeBtn = document.getElementById(`btn-tab-${tabId}`);
+      activeBtn.classList.remove("tab-inactive");
+      activeBtn.classList.add("tab-active");
+    }
+
+    function toggleAccordion(id) {
+      const el = document.getElementById(id);
+      el.classList.toggle("open");
+    }
+
+    // ==================== FORMATEO ====================
+    function formatMoney(num) {
+      const val = Number(num) || 0;
+      const fmt = appState.settings.numberFormat === "es-CR"
+        ? val.toLocaleString("es-CR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${appState.settings.currencySymbol}${fmt}`;
+    }
+
+    function formatDateStr(isoDate) {
+      if (!isoDate) return "";
+      const parts = String(isoDate).split("-");
+      if (parts.length !== 3) return isoDate;
+      const [y, m, d] = parts;
+      if (appState.settings.dateFormat === "DD-MM-YYYY") return `${d}-${m}-${y}`;
+      if (appState.settings.dateFormat === "MM/DD/YYYY") return `${m}/${d}/${y}`;
+      return `${y}-${m}-${d}`;
+    }
+
+    // ==================== CONFIGURACIÓN ====================
+    function loadSettingsUI() {
+      const s = appState.settings;
+      document.getElementById("headerCompanyName").textContent = s.companyName;
+      const logoImg = document.getElementById("headerLogo");
+      if (s.logoDataUrl) {
+        logoImg.src = s.logoDataUrl;
+        logoImg.classList.remove("hidden");
+      } else {
+        logoImg.removeAttribute("src");
+        logoImg.classList.add("hidden");
+      }
+
+      document.getElementById("cfgLockEnabled").checked = !!s.lockEnabled;
+      document.getElementById("cfgAuthMethod").value = s.authMethod || "pin";
+      document.getElementById("cfgAppPin").value = s.appPin || "";
+      document.getElementById("cfgAppPassword").value = s.appPassword || "";
+      updateAuthMethodPreview();
+
+      document.getElementById("cfgEmailJsPublicKey").value = s.emailJsPublicKey || "";
+      document.getElementById("cfgEmailJsServiceId").value = s.emailJsServiceId || "";
+      document.getElementById("cfgEmailJsTemplateId").value = s.emailJsTemplateId || "";
+
+      const lockBtn = document.getElementById("menuLockBtn");
+      if (s.lockEnabled) {
+        lockBtn.classList.remove("hidden");
+        lockBtn.classList.add("flex");
+      } else {
+        lockBtn.classList.add("hidden");
+        lockBtn.classList.remove("flex");
+      }
+
+      document.getElementById("cfgCompanyName").value = s.companyName || "";
+      document.getElementById("cfgTaxId").value = s.taxId || "";
+      document.getElementById("cfgCompanyPhone").value = s.companyPhone || "";
+      document.getElementById("cfgCompanyAddress").value = s.companyAddress || "";
+      document.getElementById("cfgCountry").value = s.country || "CR";
+      document.getElementById("cfgFiscalYear").value = s.fiscalYear || "1 de enero - 31 de diciembre";
+      document.getElementById("cfgCurrencySymbol").value = s.currencySymbol || "₡";
+      document.getElementById("cfgNumberFormat").value = s.numberFormat || "es-CR";
+      document.getElementById("cfgDateFormat").value = s.dateFormat || "DD-MM-YYYY";
+      document.getElementById("cfgIvaRate").value = s.ivaRate ?? 13;
+      document.getElementById("ivaRateLabel").textContent = s.ivaRate ?? 13;
+      document.getElementById("cfgDiscountMode").value = s.discountMode || "percent";
+      document.getElementById("cfgBankName").value = s.bankName || "";
+      document.getElementById("cfgBankHolder").value = s.bankHolder || "";
+      document.getElementById("cfgBankIban").value = s.bankIban || "";
+      document.getElementById("cfgSinpe").value = s.sinpe || "";
+      document.getElementById("cfgFirebaseUrl").value = s.firebaseUrl || "";
+      document.getElementById("cfgAutoSync").checked = s.autoSync !== false;
+      document.getElementById("quickTemplateSelect").value = s.templateId || 1;
+
+      const v = s.visibility || DEFAULT_STATE.settings.visibility;
+      document.getElementById("visCode").checked = v.code;
+      document.getElementById("visQty").checked = v.qty;
+      document.getElementById("visPrice").checked = v.price;
+      document.getElementById("visDiscount").checked = v.discount;
+      document.getElementById("visSignature").checked = v.signature;
+      document.getElementById("visHeader").checked = v.header;
+      document.getElementById("visBalance").checked = v.balance;
+      document.getElementById("visBank").checked = v.bank;
+
+      renderTemplateGrid();
+      renderTermsLists();
+      updateSyncBadge();
+    }
+
+    function renderTemplateGrid() {
+      const grid = document.getElementById("templateSelectorGrid");
+      grid.innerHTML = TEMPLATES.map(t => {
+        const active = Number(appState.settings.templateId) === t.id;
+        return `
+          <div onclick="changeTemplate(${t.id})" class="cursor-pointer rounded-2xl p-3 border-2 transition ${active ? 'border-blue-600 bg-blue-50/40 shadow-sm' : 'border-slate-200 hover:border-slate-300'}">
+            <div class="h-9 rounded-xl mb-2 flex items-center px-3 text-white text-xs font-bold shadow-sm" style="background:${t.grad}">
+              ${escapeHTML(t.name)}
+            </div>
+            <p class="text-[11px] text-slate-500">Diseño: <span class="font-bold uppercase">${escapeHTML(t.style)}</span></p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function changeTemplate(id) {
+      appState.settings.templateId = Number(id);
+      document.getElementById("quickTemplateSelect").value = id;
+      renderTemplateGrid();
+      persistState();
+      renderInvoicePreview();
+    }
+
+    function applyCountryDefaults() {
+      const c = document.getElementById("cfgCountry").value;
+      if (c === "CR") {
+        document.getElementById("cfgCurrencySymbol").value = "₡";
+        document.getElementById("cfgIvaRate").value = 13;
+      } else if (c === "US" || c === "PA") {
+        document.getElementById("cfgCurrencySymbol").value = "$";
+        document.getElementById("cfgIvaRate").value = c === "PA" ? 7 : 0;
+      } else if (c === "ES") {
+        document.getElementById("cfgCurrencySymbol").value = "€";
+        document.getElementById("cfgIvaRate").value = 21;
+      }
+    }
+
+    async function saveAllSettings() {
+      const s = appState.settings;
+      s.lockEnabled = document.getElementById("cfgLockEnabled").checked;
+      s.authMethod = document.getElementById("cfgAuthMethod").value || "pin";
+      s.appPin = document.getElementById("cfgAppPin").value.trim();
+      s.appPassword = document.getElementById("cfgAppPassword").value.trim();
+      s.requireEmailOtp = false;
+
+      s.emailJsPublicKey = document.getElementById("cfgEmailJsPublicKey").value.trim();
+      s.emailJsServiceId = document.getElementById("cfgEmailJsServiceId").value.trim();
+      s.emailJsTemplateId = document.getElementById("cfgEmailJsTemplateId").value.trim();
+
+      s.companyName = document.getElementById("cfgCompanyName").value.trim() || "TECNYOPER Sistemas Informáticos";
+      s.taxId = document.getElementById("cfgTaxId").value.trim();
+      s.companyPhone = document.getElementById("cfgCompanyPhone").value.trim();
+      s.companyAddress = document.getElementById("cfgCompanyAddress").value.trim();
+      s.country = document.getElementById("cfgCountry").value;
+      s.fiscalYear = document.getElementById("cfgFiscalYear").value;
+      s.currencySymbol = document.getElementById("cfgCurrencySymbol").value;
+      s.numberFormat = document.getElementById("cfgNumberFormat").value;
+      s.dateFormat = document.getElementById("cfgDateFormat").value;
+      s.ivaRate = parseFloat(document.getElementById("cfgIvaRate").value) || 0;
+      s.discountMode = document.getElementById("cfgDiscountMode").value;
+      s.bankName = document.getElementById("cfgBankName").value.trim();
+      s.bankHolder = document.getElementById("cfgBankHolder").value.trim();
+      s.bankIban = document.getElementById("cfgBankIban").value.trim();
+      s.sinpe = document.getElementById("cfgSinpe").value.trim();
+      s.firebaseUrl = document.getElementById("cfgFirebaseUrl").value.trim().replace(/\/$/, "");
+      s.autoSync = document.getElementById("cfgAutoSync").checked;
+
+      s.visibility = {
+        code: document.getElementById("visCode").checked,
+        qty: document.getElementById("visQty").checked,
+        price: document.getElementById("visPrice").checked,
+        discount: document.getElementById("visDiscount").checked,
+        signature: document.getElementById("visSignature").checked,
+        header: document.getElementById("visHeader").checked,
+        balance: document.getElementById("visBalance").checked,
+        bank: document.getElementById("visBank").checked
+      };
+
+      persistState();
+      setupAutoSyncLoop();
+      loadSettingsUI();
+      populateSelects();
+      renderInvoicePreview();
+      renderInventoryTable();
+      renderAccountingTable();
+      await showNotice("Configuración guardada y aplicada al sistema.", "Guardado", "✅");
+    }
+
+    function handleImageUpload(event, target) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        if (target === "logo") appState.settings.logoDataUrl = e.target.result;
+        if (target === "signature") appState.settings.signatureDataUrl = e.target.result;
+        persistState();
+        loadSettingsUI();
+        renderInvoicePreview();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ==================== TÉRMINOS Y CONDICIONES ====================
+    function renderTermsLists() {
+      const defContainer = document.getElementById("defaultTermsList");
+      const genContainer = document.getElementById("generalTermsList");
+      const optCheckboxes = document.getElementById("optionalTermsCheckboxes");
+
+      const terms = appState.settings.terms || [];
+      const defaults = terms.filter(t => t.isDefault);
+      const generals = terms.filter(t => !t.isDefault);
+
+      defContainer.innerHTML = defaults.length ? defaults.map(t => `
+        <div class="flex items-center justify-between bg-blue-50/70 border border-blue-200 px-3 py-2 rounded-xl text-xs">
+          <span>${escapeHTML(t.text)}</span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="toggleTermDefault('${escapeHTML(t.id)}')" class="px-2 py-1 bg-white border rounded-lg text-[11px] font-semibold">Retirar defecto</button>
+            <button type="button" onclick="deleteTerm('${escapeHTML(t.id)}')" class="text-rose-600 font-bold px-1.5">🗑️</button>
+          </div>
+        </div>
+      `).join("") : `<p class="text-xs text-slate-400">Sin términos por defecto.</p>`;
+
+      genContainer.innerHTML = generals.length ? generals.map(t => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-xs">
+          <span>${escapeHTML(t.text)}</span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="toggleTermDefault('${escapeHTML(t.id)}')" class="px-2 py-1 bg-white border rounded-lg text-[11px] font-semibold">Hacer por defecto</button>
+            <button type="button" onclick="deleteTerm('${escapeHTML(t.id)}')" class="text-rose-600 font-bold px-1.5">🗑️</button>
+          </div>
+        </div>
+      `).join("") : `<p class="text-xs text-slate-400">Sin términos generales.</p>`;
+
+      optCheckboxes.innerHTML = generals.map(t => `
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" value="${escapeHTML(t.id)}" ${selectedOptionalTerms.includes(t.id) ? 'checked' : ''} onchange="toggleOptionalTermInDoc('${escapeHTML(t.id)}')" class="rounded text-blue-600" />
+          <span>${escapeHTML(t.text)}</span>
+        </label>
+      `).join("") || `<span class="text-slate-400">No hay términos opcionales configurados.</span>`;
+    }
+
+    function addTermItem() {
+      const text = document.getElementById("newTermText").value.trim();
+      const isDefault = document.getElementById("newTermType").value === "default";
+      if (!text) return;
+      appState.settings.terms.push({ id: "t" + Date.now(), text, isDefault });
+      document.getElementById("newTermText").value = "";
+      persistState();
+      renderTermsLists();
+      renderInvoicePreview();
+    }
+
+    function toggleTermDefault(id) {
+      const term = appState.settings.terms.find(t => t.id === id);
+      if (term) term.isDefault = !term.isDefault;
+      persistState();
+      renderTermsLists();
+      renderInvoicePreview();
+    }
+
+    function deleteTerm(id) {
+      appState.settings.terms = appState.settings.terms.filter(t => t.id !== id);
+      selectedOptionalTerms = selectedOptionalTerms.filter(tid => tid !== id);
+      persistState();
+      renderTermsLists();
+      renderInvoicePreview();
+    }
+
+    function toggleOptionalTermInDoc(id) {
+      if (selectedOptionalTerms.includes(id)) {
+        selectedOptionalTerms = selectedOptionalTerms.filter(x => x !== id);
+      } else {
+        selectedOptionalTerms.push(id);
+      }
+      renderInvoicePreview();
+    }
+
+    // ==================== INVENTARIO ====================
+    function generateNextProductCode() {
+      const num = appState.products.length + 1;
+      return `TEC-${String(num).padStart(3, "0")}`;
+    }
+
+    function saveProduct(e) {
+      e.preventDefault();
+      const editId = document.getElementById("prodEditId").value;
+      const code = document.getElementById("prodCode").value.trim() || generateNextProductCode();
+      const name = document.getElementById("prodName").value.trim();
+      const price = parseFloat(document.getElementById("prodPrice").value) || 0;
+      const stock = parseInt(document.getElementById("prodStock").value, 10) || 0;
+      const notes = document.getElementById("prodNotes").value.trim();
+
+      if (editId) {
+        const idx = appState.products.findIndex(p => p.id === editId);
+        if (idx > -1) appState.products[idx] = { id: editId, code, name, price, stock, notes };
+      } else {
+        appState.products.push({ id: "p" + Date.now(), code, name, price, stock, notes });
+      }
+
+      e.target.reset();
+      document.getElementById("prodEditId").value = "";
+      document.getElementById("prodCode").value = generateNextProductCode();
+      persistState();
+      renderInventoryTable();
+      populateSelects();
+    }
+
+    function editProduct(id) {
+      const p = appState.products.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById("prodEditId").value = p.id;
+      document.getElementById("prodCode").value = p.code;
+      document.getElementById("prodName").value = p.name;
+      document.getElementById("prodPrice").value = p.price;
+      document.getElementById("prodStock").value = p.stock;
+      document.getElementById("prodNotes").value = p.notes || "";
+      switchTab("inventario");
+    }
+
+    async function deleteProduct(id) {
+      const ok = await showConfirm("¿Eliminar este artículo del inventario?", "Eliminar artículo");
+      if (!ok) return;
+      appState.products = appState.products.filter(x => x.id !== id);
+      persistState();
+      renderInventoryTable();
+      populateSelects();
+    }
+
+    function renderInventoryTable() {
+      const q = (document.getElementById("inventorySearch")?.value || "").toLowerCase();
+      const tbody = document.getElementById("inventoryTableBody");
+      const filtered = appState.products.filter(p =>
+        p.code.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        (p.notes || "").toLowerCase().includes(q)
+      );
+
+      tbody.innerHTML = filtered.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-mono font-bold text-blue-700">${escapeHTML(p.code)}</td>
+          <td class="p-2.5 font-semibold text-slate-800">${escapeHTML(p.name)}</td>
+          <td class="p-2.5 text-slate-500 italic">${p.notes ? escapeHTML(p.notes) : "—"}</td>
+          <td class="p-2.5 text-right font-bold">${escapeHTML(formatMoney(p.price))}</td>
+          <td class="p-2.5 text-center">${escapeHTML(p.stock)}</td>
+          <td class="p-2.5 text-center space-x-1">
+            <button type="button" onclick="editProduct('${escapeHTML(p.id)}')" class="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg font-bold">Editar</button>
+            <button type="button" onclick="deleteProduct('${escapeHTML(p.id)}')" class="px-2.5 py-1 bg-rose-100 text-rose-700 rounded-lg font-bold">Borrar</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    // ==================== CLIENTES ====================
+    function saveClient(e) {
+      e.preventDefault();
+      const editId = document.getElementById("clientEditId").value;
+      const clientObj = {
+        id: editId || "c" + Date.now(),
+        name: document.getElementById("clientName").value.trim(),
+        identification: document.getElementById("clientIdentification").value.trim(),
+        phone: document.getElementById("clientPhone").value.trim(),
+        email: document.getElementById("clientEmail").value.trim(),
+        address: document.getElementById("clientAddress").value.trim()
+      };
+
+      if (editId) {
+        const idx = appState.clients.findIndex(c => c.id === editId);
+        if (idx > -1) appState.clients[idx] = clientObj;
+      } else {
+        appState.clients.push(clientObj);
+      }
+
+      e.target.reset();
+      document.getElementById("clientEditId").value = "";
+      persistState();
+      renderClientsTable();
+      populateSelects();
+    }
+
+    function renderClientsTable() {
+      const tbody = document.getElementById("clientsTableBody");
+      tbody.innerHTML = appState.clients.map(c => {
+        const pending = appState.documents
+          .filter(d => d.clientName === c.name)
+          .reduce((acc, d) => acc + (Number(d.balance) || 0), 0);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5 font-bold text-slate-800">${escapeHTML(c.name)}<br><span class="text-[11px] text-slate-400 font-normal">${escapeHTML(c.identification || "")}</span></td>
+            <td class="p-2.5 text-slate-600">${escapeHTML(c.phone || "")} ${c.email ? '<br><span class="text-blue-600 font-semibold">✉️ ' + escapeHTML(c.email) + '</span>' : '<br><span class="text-slate-400 italic">Sin correo</span>'}</td>
+            <td class="p-2.5 text-right font-extrabold ${pending > 0 ? 'text-rose-600' : 'text-emerald-600'}">${escapeHTML(formatMoney(pending))}</td>
+            <td class="p-2.5 text-center">
+              <button type="button" onclick="deleteClient('${escapeHTML(c.id)}')" class="px-2.5 py-1 bg-rose-100 text-rose-700 rounded-lg font-bold">Eliminar</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function deleteClient(id) {
+      const ok = await showConfirm("¿Eliminar este cliente?", "Eliminar cliente");
+      if (!ok) return;
+      appState.clients = appState.clients.filter(c => c.id !== id);
+      persistState();
+      renderClientsTable();
+      populateSelects();
+    }
+
+    // ==================== FACTURACIÓN Y PLANTILLAS MODERNAS ====================
+    function populateSelects() {
+      const clientSel = document.getElementById("docClientSelect");
+      clientSel.innerHTML = `<option value="">-- Seleccionar cliente registrado o escribir abajo --</option>` +
+        appState.clients.map(c => `<option value="${escapeHTML(c.id)}">${escapeHTML(c.name)} ${c.email ? '(' + escapeHTML(c.email) + ')' : ''}</option>`).join("");
+
+      const prodSel = document.getElementById("docProductSelect");
+      prodSel.innerHTML = `<option value="">-- Buscar en catálogo --</option>` +
+        appState.products.map(p => `<option value="${escapeHTML(p.id)}">[${escapeHTML(p.code)}] ${escapeHTML(p.name)} - ${escapeHTML(formatMoney(p.price))}</option>`).join("");
+    }
+
+    function selectClientForDoc() {
+      const id = document.getElementById("docClientSelect").value;
+      const c = appState.clients.find(x => x.id === id);
+      if (c) {
+        document.getElementById("docClientName").value = c.name;
+        document.getElementById("docClientId").value = `${c.identification || ''} ${c.phone ? '| Tel: ' + c.phone : ''}`.trim();
+        document.getElementById("docClientEmail").value = c.email || "";
+        renderInvoicePreview();
+      }
+    }
+
+    function fillProductLine() {
+      const id = document.getElementById("docProductSelect").value;
+      const p = appState.products.find(x => x.id === id);
+      if (p) {
+        document.getElementById("linePrice").value = p.price;
+      }
+    }
+
+    async function addLineToDoc() {
+      const prodId = document.getElementById("docProductSelect").value;
+      const p = appState.products.find(x => x.id === prodId);
+      const qty = parseFloat(document.getElementById("lineQty").value) || 1;
+      const price = parseFloat(document.getElementById("linePrice").value) || (p ? p.price : 0);
+      const rawDiscount = parseFloat(document.getElementById("lineDiscount").value) || 0;
+
+      if (!p && price <= 0) {
+        await showNotice("Selecciona un artículo o indica un precio válido.", "Dato requerido", "⚠️");
+        return;
+      }
+
+      const lineGross = qty * price;
+      const discountAmount = appState.settings.discountMode === "percent"
+        ? Math.min(lineGross, lineGross * (rawDiscount / 100))
+        : Math.min(lineGross, rawDiscount);
+
+      currentDocLines.push({
+        code: p ? p.code : "SERV",
+        name: p ? p.name : "Servicio Técnico Especializado",
+        notes: p ? p.notes : "",
+        qty,
+        price,
+        discount: discountAmount
+      });
+
+      document.getElementById("lineQty").value = 1;
+      document.getElementById("lineDiscount").value = 0;
+      renderDocLinesList();
+      renderInvoicePreview();
+    }
+
+    function removeDocLine(idx) {
+      currentDocLines.splice(idx, 1);
+      renderDocLinesList();
+      renderInvoicePreview();
+    }
+
+    function renderDocLinesList() {
+      const container = document.getElementById("docLinesList");
+      container.innerHTML = currentDocLines.map((l, idx) => `
+        <div class="flex items-center justify-between bg-slate-100 px-3 py-1.5 rounded-xl text-xs">
+          <div class="truncate pr-2">
+            <span class="font-bold">${escapeHTML(l.qty)}x</span> ${escapeHTML(l.name)}
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold">${escapeHTML(formatMoney((l.qty * l.price) - l.discount))}</span>
+            <button type="button" onclick="removeDocLine(${idx})" class="text-rose-600 font-bold">&times;</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function calculateTotals() {
+      const subtotal = currentDocLines.reduce((acc, l) => acc + (l.qty * l.price), 0);
+      const totalDiscount = currentDocLines.reduce((acc, l) => acc + l.discount, 0);
+      const taxable = Math.max(0, subtotal - totalDiscount);
+      const applyIva = document.getElementById("docApplyIVA").checked;
+      const iva = applyIva ? taxable * ((appState.settings.ivaRate || 0) / 100) : 0;
+      const total = taxable + iva;
+      const paid = parseFloat(document.getElementById("docPaidAmount").value) || 0;
+      const balance = Math.max(0, total - paid);
+      return { subtotal, totalDiscount, iva, total, paid, balance };
+    }
+
+    function renderInvoicePreview() {
+      const s = appState.settings;
+      const v = s.visibility;
+      const tpl = TEMPLATES.find(t => t.id === Number(s.templateId)) || TEMPLATES[0];
+      const totals = calculateTotals();
+
+      const docType = document.getElementById("docType").value;
+      const docNumber = document.getElementById("docNumber").value;
+      const docDate = formatDateStr(document.getElementById("docDate").value);
+      const docDueDate = formatDateStr(document.getElementById("docDueDate").value);
+      const clientName = document.getElementById("docClientName").value || "Cliente General";
+      const clientId = document.getElementById("docClientId").value;
+      const clientEmail = document.getElementById("docClientEmail").value;
+      const docNotes = document.getElementById("docNotes").value;
+
+      const activeTerms = [
+        ...(s.terms || []).filter(t => t.isDefault),
+        ...(s.terms || []).filter(t => !t.isDefault && selectedOptionalTerms.includes(t.id))
+      ];
+
+      let headerHTML = "";
+      if (v.header) {
+        if (tpl.style === "nordic") {
+          headerHTML = `
+            <div class="p-6 sm:p-8 pb-5 border-b border-slate-200 flex flex-wrap justify-between items-start gap-4">
+              <div class="flex items-center gap-3.5">
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="h-14 w-14 rounded-2xl object-contain border p-1" />` : `<div class="h-12 w-12 rounded-2xl flex items-center justify-center text-white font-black text-lg" style="background:${tpl.color}">${escapeHTML(s.companyName.charAt(0))}</div>`}
+                <div>
+                  <h2 class="text-xl font-extrabold tracking-tight text-slate-900">${escapeHTML(s.companyName)}</h2>
+                  <p class="text-xs text-slate-500 mt-0.5">ID: ${escapeHTML(s.taxId)} • Tel: ${escapeHTML(s.companyPhone)} • ${escapeHTML(s.companyAddress)}</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold tracking-wider uppercase" style="background:${tpl.accent}; color:${tpl.color}">${escapeHTML(docType)}</span>
+                <p class="text-base font-mono font-extrabold text-slate-900 mt-1"># ${escapeHTML(docNumber)}</p>
+              </div>
+            </div>`;
+        } else if (tpl.style === "editorial") {
+          headerHTML = `
+            <div class="flex flex-col sm:flex-row justify-between items-stretch border-b-2" style="border-color:${tpl.color}">
+              <div class="p-6 sm:p-8 flex-1 flex items-center gap-4">
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="h-14 w-14 object-contain" />` : ''}
+                <div>
+                  <h2 class="text-lg font-black uppercase tracking-tight" style="color:${tpl.color}">${escapeHTML(s.companyName)}</h2>
+                  <p class="text-xs text-slate-600 mt-0.5">${escapeHTML(s.taxId)} | ${escapeHTML(s.companyPhone)}</p>
+                  <p class="text-xs text-slate-400">${escapeHTML(s.companyAddress)}</p>
+                </div>
+              </div>
+              <div class="p-6 sm:p-8 text-white flex flex-col justify-center sm:text-right" style="background:${tpl.grad}">
+                <span class="text-xs uppercase tracking-widest opacity-80 font-bold">Documento Oficial</span>
+                <span class="text-xl font-black tracking-wide mt-0.5">${escapeHTML(docType)}</span>
+                <span class="text-xs font-mono bg-white/20 px-2.5 py-0.5 rounded mt-1 inline-block">${escapeHTML(docNumber)}</span>
+              </div>
+            </div>`;
+        } else if (tpl.style === "executive") {
+          headerHTML = `
+            <div class="p-6 sm:p-8 text-white relative overflow-hidden" style="background:${tpl.grad}">
+              <div class="h-1.5 w-full absolute top-0 left-0 bg-amber-400"></div>
+              <div class="flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center gap-3.5">
+                  ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="h-14 w-14 rounded-xl bg-white p-1 object-contain" />` : ''}
+                  <div>
+                    <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">${escapeHTML(s.companyName)}</h2>
+                    <p class="text-xs text-zinc-300 mt-0.5">ID: ${escapeHTML(s.taxId)} • Tel: ${escapeHTML(s.companyPhone)} • ${escapeHTML(s.companyAddress)}</p>
+                  </div>
+                </div>
+                <div class="text-right border-l border-amber-400/40 pl-4">
+                  <p class="text-xs uppercase tracking-widest text-amber-400 font-bold">${escapeHTML(docType)}</p>
+                  <p class="text-lg font-mono font-extrabold text-white">${escapeHTML(docNumber)}</p>
+                </div>
+              </div>
+            </div>`;
+        } else {
+          headerHTML = `
+            <div class="p-6 sm:p-8 text-white flex flex-wrap justify-between items-center gap-4" style="background:${tpl.grad}">
+              <div class="flex items-center gap-3.5">
+                ${s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="h-14 w-14 rounded-2xl bg-white p-1.5 object-contain shadow-md" />` : ''}
+                <div>
+                  <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">${escapeHTML(s.companyName)}</h2>
+                  <p class="text-xs text-white/85 mt-0.5">ID: ${escapeHTML(s.taxId)} • Tel: ${escapeHTML(s.companyPhone)} • ${escapeHTML(s.companyAddress)}</p>
+                </div>
+              </div>
+              <div class="bg-white/15 backdrop-blur-sm border border-white/25 rounded-2xl px-4 py-2.5 text-right">
+                <p class="text-xs font-extrabold uppercase tracking-wider">${escapeHTML(docType)}</p>
+                <p class="text-base font-mono font-black mt-0.5">${escapeHTML(docNumber)}</p>
+              </div>
+            </div>`;
+        }
+      }
+
+      const rowsHTML = currentDocLines.length ? currentDocLines.map((l, idx) => `
+        <tr class="border-b border-slate-100 ${idx % 2 === 1 ? 'bg-slate-50/50' : ''}">
+          ${v.code ? `<td class="py-2.5 px-3 font-mono text-[11px] font-bold text-slate-500">${escapeHTML(l.code)}</td>` : ''}
+          <td class="py-2.5 px-3">
+            <div class="font-bold text-slate-800">${escapeHTML(l.name)}</div>
+            ${l.notes ? `<div class="text-[10px] text-slate-500 italic mt-0.5">${escapeHTML(l.notes)}</div>` : ''}
+          </td>
+          ${v.qty ? `<td class="py-2.5 px-3 text-center font-semibold">${escapeHTML(l.qty)}</td>` : ''}
+          ${v.price ? `<td class="py-2.5 px-3 text-right">${escapeHTML(formatMoney(l.price))}</td>` : ''}
+          ${v.discount ? `<td class="py-2.5 px-3 text-right text-slate-500">${l.discount > 0 ? '-' + escapeHTML(formatMoney(l.discount)) : '—'}</td>` : ''}
+          <td class="py-2.5 px-3 text-right font-extrabold text-slate-900">${escapeHTML(formatMoney((l.qty * l.price) - l.discount))}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Agrega artículos o servicios para visualizar el detalle moderno</td></tr>`;
+
+      document.getElementById("invoicePreviewContainer").innerHTML = `
+        ${headerHTML}
+
+        <div class="p-6 sm:p-8 space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="p-4 rounded-2xl border border-slate-200/80" style="background:${tpl.accent}">
+              <p class="text-[10px] font-extrabold uppercase tracking-wider" style="color:${tpl.color}">Facturar a</p>
+              <p class="font-extrabold text-slate-900 text-sm mt-0.5">${escapeHTML(clientName)}</p>
+              ${clientId ? `<p class="text-slate-600 mt-0.5">${escapeHTML(clientId)}</p>` : ''}
+              ${clientEmail ? `<p class="text-slate-600 mt-0.5">✉️ ${escapeHTML(clientEmail)}</p>` : ''}
+            </div>
+            <div class="p-4 rounded-2xl border border-slate-200/80 bg-slate-50 flex flex-col justify-center sm:text-right space-y-1">
+              <p><span class="text-slate-500">Fecha de Emisión:</span> <strong class="text-slate-900">${escapeHTML(docDate)}</strong></p>
+              ${docDueDate ? `<p><span class="text-slate-500">Vencimiento:</span> <strong class="text-slate-900">${escapeHTML(docDueDate)}</strong></p>` : ''}
+              <p><span class="text-slate-500">Moneda:</span> <strong class="text-slate-900">${escapeHTML(s.currencySymbol)}</strong></p>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 overflow-hidden">
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="text-white text-[11px] uppercase tracking-wider" style="background:${tpl.color}">
+                  ${v.code ? `<th class="py-2.5 px-3 text-left">Cód.</th>` : ''}
+                  <th class="py-2.5 px-3 text-left">Descripción</th>
+                  ${v.qty ? `<th class="py-2.5 px-3 text-center">Cant.</th>` : ''}
+                  ${v.price ? `<th class="py-2.5 px-3 text-right">Precio</th>` : ''}
+                  ${v.discount ? `<th class="py-2.5 px-3 text-right">Desc.</th>` : ''}
+                  <th class="py-2.5 px-3 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHTML}</tbody>
+            </table>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+            <div class="sm:col-span-7 space-y-3 text-[11px] text-slate-600">
+              ${v.bank && (s.bankIban || s.sinpe) ? `
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/80">
+                  <p class="font-extrabold text-slate-800 mb-1 flex items-center gap-1.5">🏦 Datos Bancarios y Transferencia</p>
+                  ${s.bankName ? `<p>Banco: <strong>${escapeHTML(s.bankName)}</strong></p>` : ''}
+                  ${s.bankHolder ? `<p>Titular: ${escapeHTML(s.bankHolder)}</p>` : ''}
+                  ${s.bankIban ? `<p class="font-mono">IBAN: ${escapeHTML(s.bankIban)}</p>` : ''}
+                  ${s.sinpe ? `<p class="font-mono">SINPE Móvil: <strong>${escapeHTML(s.sinpe)}</strong></p>` : ''}
+                </div>` : ''}
+
+              ${docNotes ? `<p class="italic text-slate-600 bg-amber-50/60 border border-amber-200/60 p-2.5 rounded-xl"><strong>Observaciones:</strong> ${escapeHTML(docNotes)}</p>` : ''}
+
+              ${activeTerms.length ? `
+                <div>
+                  <p class="font-extrabold text-slate-700 mb-1">Términos y Condiciones:</p>
+                  <ul class="list-disc pl-4 space-y-0.5 text-slate-500">
+                    ${activeTerms.map(t => `<li>${escapeHTML(t.text)}</li>`).join("")}
+                  </ul>
+                </div>` : ''}
+            </div>
+
+            <div class="sm:col-span-5 rounded-2xl border border-slate-200 overflow-hidden text-xs">
+              <div class="p-4 bg-slate-50 space-y-2">
+                <div class="flex justify-between"><span class="text-slate-500">Subtotal:</span><span class="font-bold text-slate-800">${escapeHTML(formatMoney(totals.subtotal))}</span></div>
+                ${totals.totalDiscount > 0 ? `<div class="flex justify-between text-emerald-700 font-semibold"><span>Descuento:</span><span>-${escapeHTML(formatMoney(totals.totalDiscount))}</span></div>` : ''}
+                <div class="flex justify-between"><span class="text-slate-500">IVA (${document.getElementById("docApplyIVA").checked ? escapeHTML(s.ivaRate) : 0}%):</span><span class="font-bold text-slate-800">${escapeHTML(formatMoney(totals.iva))}</span></div>
+              </div>
+              <div class="px-4 py-3 text-white flex justify-between items-center font-black text-sm" style="background:${tpl.color}">
+                <span>TOTAL</span>
+                <span>${escapeHTML(formatMoney(totals.total))}</span>
+              </div>
+              ${v.balance ? `
+                <div class="px-4 py-2.5 bg-white border-t border-slate-200 space-y-1">
+                  <div class="flex justify-between text-slate-600"><span>Pagado / Abono:</span><span class="font-semibold">${escapeHTML(formatMoney(totals.paid))}</span></div>
+                  <div class="flex justify-between font-extrabold ${totals.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}">
+                    <span>Saldo Pendiente:</span><span>${escapeHTML(formatMoney(totals.balance))}</span>
+                  </div>
+                </div>` : ''}
+            </div>
+          </div>
+
+          ${v.signature ? `
+            <div class="pt-4 border-t border-slate-200 flex justify-end">
+              <div class="text-center w-52">
+                ${s.signatureDataUrl ? `<img src="${s.signatureDataUrl}" class="h-14 mx-auto object-contain mb-1" />` : '<div class="h-12"></div>'}
+                <div class="border-t-2 border-slate-300 pt-1 text-[11px] font-bold text-slate-600">Firma Autorizada</div>
+              </div>
+            </div>` : ''}
+        </div>
+      `;
+    }
+
+    async function saveDocument(silent = false) {
+      if (!currentDocLines.length) {
+        if (!silent) await showNotice("Agrega al menos un artículo antes de guardar.", "Documento vacío", "⚠️");
+        return null;
+      }
+      const totals = calculateTotals();
+      const docObj = {
+        id: "d" + Date.now(),
+        number: document.getElementById("docNumber").value,
+        type: document.getElementById("docType").value,
+        date: document.getElementById("docDate").value,
+        clientName: document.getElementById("docClientName").value || "Cliente General",
+        clientEmail: document.getElementById("docClientEmail").value.trim(),
+        total: totals.total,
+        paid: totals.paid,
+        balance: totals.balance,
+        lines: [...currentDocLines]
+      };
+      appState.documents.unshift(docObj);
+
+      if (totals.paid > 0) {
+        appState.accounting.unshift({
+          id: "a" + Date.now(),
+          date: docObj.date,
+          type: "INGRESO",
+          desc: `${docObj.type} ${docObj.number} - ${docObj.clientName}`,
+          amount: totals.paid
+        });
+      }
+
+      const nextNum = appState.documents.length + 1;
+      document.getElementById("docNumber").value = `FAC-${String(nextNum).padStart(4, "0")}`;
+
+      persistState();
+      renderSavedDocsTable();
+      renderClientsTable();
+      renderAccountingTable();
+      renderInvoicePreview();
+      if (!silent) await showNotice("Documento guardado correctamente.", "Guardado", "✅");
+      return docObj;
+    }
+
+    // ==================== ENVÍO AUTOMÁTICO DE FACTURA PDF POR CORREO ====================
+    async function sendInvoiceEmailAutomatically() {
+      if (!currentDocLines.length) {
+        await showNotice("Agrega al menos un artículo o servicio antes de enviar la factura.", "Sin artículos", "⚠️");
+        return;
+      }
+
+      const clientEmail = document.getElementById("docClientEmail").value.trim();
+      const clientName = document.getElementById("docClientName").value.trim() || "Cliente";
+      if (!clientEmail) {
+        await showNotice("Por favor indica o selecciona un cliente con correo electrónico asociado.", "Correo faltante", "⚠️");
+        document.getElementById("docClientEmail").focus();
+        return;
+      }
+
+      const s = appState.settings;
+      const docNumber = document.getElementById("docNumber").value;
+      const docType = document.getElementById("docType").value;
+      const totals = calculateTotals();
+      const btn = document.getElementById("btnAutoEmailInvoice");
+      const originalBtnHTML = btn.innerHTML;
+
+      btn.disabled = true;
+      btn.innerHTML = `⏳ Generando PDF y enviando correo a ${escapeHTML(clientEmail)}...`;
+
+      try {
+        const element = document.getElementById("invoiceCaptureArea");
+        const filename = `${docNumber}_TECNYOPER.pdf`;
+        const worker = html2pdf().set({
+          margin: 8,
+          filename,
+          image: { type: 'jpeg', quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(element);
+
+        const pdfDataUri = await worker.outputPdf('datauristring');
+        await worker.save();
+
+        await saveDocument(true);
+
+        const subject = `${docType} ${docNumber} - ${s.companyName}`;
+        const summaryLines = currentDocLines.map(l => `• ${l.qty}x ${l.name}: ${formatMoney((l.qty * l.price) - l.discount)}`).join("\n");
+        const messageBody = `Estimado(a) ${clientName},\n\nAdjuntamos el detalle de su ${docType} #${docNumber} emitida por ${s.companyName}:\n\n${summaryLines}\n\nTotal: ${formatMoney(totals.total)}\nPagado: ${formatMoney(totals.paid)}\nSaldo Pendiente: ${formatMoney(totals.balance)}\n\nGracias por su preferencia.`;
+
+        if (s.emailJsPublicKey && s.emailJsServiceId && s.emailJsTemplateId && window.emailjs) {
+          emailjs.init({ publicKey: s.emailJsPublicKey });
+          await emailjs.send(s.emailJsServiceId, s.emailJsTemplateId, {
+            to_email: clientEmail,
+            to_name: clientName,
+            subject: subject,
+            message: messageBody,
+            doc_number: docNumber,
+            total_amount: formatMoney(totals.total),
+            pdf_base64: pdfDataUri
+          });
+          await showNotice(`${docType} ${docNumber} guardada y enviada automáticamente al correo ${clientEmail}.`, "Enviado", "✅");
+        } else {
+          window.location.href = `mailto:${encodeURIComponent(clientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(messageBody)}`;
+          await showNotice(`Se descargó el PDF (${filename}) y se abrió tu correo dirigido a ${clientEmail}. Para envío 100% automático en segundo plano, ingresa tus claves gratuitas de EmailJS en Configuración.`, "PDF descargado", "📄");
+        }
+      } catch (err) {
+        await showNotice("Ocurrió un inconveniente al generar o enviar la factura: " + (err && err.message ? err.message : err), "Error", "❌");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalBtnHTML;
+      }
+    }
+
+    function renderSavedDocsTable() {
+      const tbody = document.getElementById("savedDocsTable");
+      tbody.innerHTML = appState.documents.map(d => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-mono font-bold">${escapeHTML(d.number)}</td>
+          <td class="p-2.5">${escapeHTML(d.type)}</td>
+          <td class="p-2.5">${escapeHTML(d.clientName)}${d.clientEmail ? `<br><span class="text-[10px] text-blue-600">${escapeHTML(d.clientEmail)}</span>` : ''}</td>
+          <td class="p-2.5">${escapeHTML(formatDateStr(d.date))}</td>
+          <td class="p-2.5 text-right font-bold">${escapeHTML(formatMoney(d.total))}</td>
+          <td class="p-2.5 text-right font-extrabold ${(Number(d.balance) || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}">${escapeHTML(formatMoney(d.balance))}</td>
+          <td class="p-2.5 text-center space-x-1">
+            <button type="button" onclick="deleteSavedDoc('${escapeHTML(d.id)}')" class="text-rose-600 font-bold" title="Eliminar">🗑️</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function deleteSavedDoc(id) {
+      appState.documents = appState.documents.filter(d => d.id !== id);
+      persistState();
+      renderSavedDocsTable();
+      renderClientsTable();
+    }
+
+    // ==================== EXPORTACIÓN PDF E IMAGEN ====================
+    function downloadInvoicePDF() {
+      const element = document.getElementById("invoiceCaptureArea");
+      const filename = `${document.getElementById("docNumber").value || 'Documento'}_TECNYOPER.pdf`;
+      html2pdf().set({
+        margin: 8,
+        filename,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      }).from(element).save();
+    }
+
+    function downloadInvoicePNG() {
+      const element = document.getElementById("invoiceCaptureArea");
+      html2canvas(element, { scale: 2, useCORS: true }).then(canvas => {
+        const link = document.createElement("a");
+        link.download = `${document.getElementById("docNumber").value || 'Documento'}_TECNYOPER.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      });
+    }
+
+    // ==================== CONTABILIDAD ====================
+    function addAccountingEntry(e) {
+      e.preventDefault();
+      appState.accounting.unshift({
+        id: "a" + Date.now(),
+        date: document.getElementById("accDate").value,
+        type: document.getElementById("accType").value,
+        desc: document.getElementById("accDesc").value.trim(),
+        amount: parseFloat(document.getElementById("accAmount").value) || 0
+      });
+      document.getElementById("accDesc").value = "";
+      document.getElementById("accAmount").value = "";
+      persistState();
+      renderAccountingTable();
+    }
+
+    function deleteAccountingEntry(id) {
+      appState.accounting = appState.accounting.filter(a => a.id !== id);
+      persistState();
+      renderAccountingTable();
+    }
+
+    function renderAccountingTable() {
+      let income = 0, expense = 0;
+      const tbody = document.getElementById("accountingTableBody");
+      tbody.innerHTML = appState.accounting.map(a => {
+        const amt = Number(a.amount) || 0;
+        if (a.type === "INGRESO") income += amt;
+        else expense += amt;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5">${escapeHTML(formatDateStr(a.date))}</td>
+            <td class="p-2.5"><span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${a.type === 'INGRESO' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${escapeHTML(a.type)}</span></td>
+            <td class="p-2.5">${escapeHTML(a.desc)}</td>
+            <td class="p-2.5 text-right font-bold">${escapeHTML(formatMoney(amt))}</td>
+            <td class="p-2.5 text-center"><button type="button" onclick="deleteAccountingEntry('${escapeHTML(a.id)}')" class="text-rose-600 font-bold">&times;</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("accTotalIncome").textContent = formatMoney(income);
+      document.getElementById("accTotalExpense").textContent = formatMoney(expense);
+      document.getElementById("accNetBalance").textContent = formatMoney(income - expense);
+    }
+
+    // ==================== ESCÁNER QR / CÓDIGO DE BARRAS ====================
+    function openScannerModal(mode) {
+      scannerMode = mode;
+      document.getElementById("manualScanInput").value = "";
+      document.getElementById("scannerModal").classList.remove("hidden");
+      document.getElementById("scannerModal").classList.add("flex");
+      if (typeof Html5Qrcode === "undefined") return;
+      try {
+        html5QrCode = new Html5Qrcode("qr-reader");
+        html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 140 } },
+          (decodedText) => {
+            processScannedCode(decodedText);
+          }
+        ).catch(() => {});
+      } catch (err) {}
+    }
+
+    function closeScannerModal() {
+      document.getElementById("scannerModal").classList.add("hidden");
+      document.getElementById("scannerModal").classList.remove("flex");
+      if (html5QrCode) {
+        const instance = html5QrCode;
+        html5QrCode = null;
+        Promise.resolve(instance.stop()).then(() => instance.clear()).catch(() => {});
+      }
+    }
+
+    async function processScannedCode(code) {
+      const clean = (code || "").trim();
+      if (!clean) return;
+      closeScannerModal();
+      if (scannerMode === "inventory") {
+        document.getElementById("prodCode").value = clean;
+      } else {
+        const found = appState.products.find(p => p.code.toLowerCase() === clean.toLowerCase());
+        if (found) {
+          document.getElementById("docProductSelect").value = found.id;
+          fillProductLine();
+          await addLineToDoc();
+        } else {
+          await showNotice(`Código "${clean}" no encontrado en el inventario. Puedes registrarlo en la pestaña Inventario.`, "Código no encontrado", "⚠️");
+        }
+      }
+    }
+
+    // ==================== RESPALDO JSON Y FIREBASE AUTOMÁTICO EN TIEMPO REAL ====================
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `respaldo-tecnyoper-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const base = cloneDefaultState();
+          appState = {
+            ...base,
+            ...parsed,
+            settings: {
+              ...base.settings,
+              ...(parsed.settings || {}),
+              visibility: {
+                ...base.settings.visibility,
+                ...((parsed.settings && parsed.settings.visibility) || {})
+              }
+            }
+          };
+          persistState();
+          refreshAllViews();
+          setupAutoSyncLoop();
+          await showNotice("Respaldo JSON importado correctamente.", "Importación exitosa", "✅");
+        } catch (err) {
+          await showNotice("El archivo JSON no tiene un formato válido.", "Error de archivo", "❌");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function handleMenuFirebaseAction() {
+      if (!appState.settings.firebaseUrl) {
+        switchTab("configuracion");
+        document.getElementById("acc-firebase").classList.add("open");
+        document.getElementById("cfgFirebaseUrl").focus();
+      } else {
+        syncPushToFirebase(false);
+        syncPullFromFirebase(true);
+      }
+    }
+
+    function updateSyncBadge(status = null) {
+      const btn = document.getElementById("menuFirebaseBtn");
+      const dot = document.getElementById("syncDot");
+      const txt = document.getElementById("syncBtnText");
+
+      if (!appState.settings.firebaseUrl) {
+        btn.className = "px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold flex items-center gap-1.5 transition";
+        dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        txt.textContent = "Conectar Firebase";
+      } else if (status === "syncing") {
+        btn.className = "px-3 py-1.5 rounded-xl bg-blue-500/20 text-blue-300 border border-blue-500/40 font-semibold flex items-center gap-1.5 transition";
+        dot.className = "w-2 h-2 rounded-full bg-blue-400 animate-ping";
+        txt.textContent = "Sincronizando...";
+      } else {
+        btn.className = "px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-semibold flex items-center gap-1.5 transition";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        txt.textContent = "Firebase Auto-Sync";
+      }
+    }
+
+    async function syncPushToFirebase(silent = false) {
+      const url = appState.settings.firebaseUrl;
+      if (!url) {
+        if (!silent) await showNotice("Configura primero la URL de Firebase Realtime Database.", "Firebase no configurado", "⚠️");
+        return;
+      }
+      updateSyncBadge("syncing");
+      try {
+        const res = await fetch(`${url}/tecnyoper_workspace.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(appState)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        updateSyncBadge("connected");
+        if (!silent) await showNotice("Datos sincronizados con Firebase Realtime Database.", "Sincronización completa", "✅");
+      } catch (e) {
+        updateSyncBadge("connected");
+        if (!silent) await showNotice("Error al conectar con Firebase. Verifica la URL y las reglas.", "Error de conexión", "❌");
+      }
+    }
+
+    async function syncPullFromFirebase(silent = false) {
+      const url = appState.settings.firebaseUrl;
+      if (!url) {
+        if (!silent) await showNotice("Configura primero la URL de Firebase Realtime Database.", "Firebase no configurado", "⚠️");
+        return;
+      }
+      try {
+        const res = await fetch(`${url}/tecnyoper_workspace.json`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data && typeof data === "object" && data.lastUpdated && (!silent || data.lastUpdated > (appState.lastUpdated || 0))) {
+          const base = cloneDefaultState();
+          appState = {
+            ...base,
+            ...data,
+            settings: {
+              ...base.settings,
+              ...(data.settings || {}),
+              visibility: {
+                ...base.settings.visibility,
+                ...((data.settings && data.settings.visibility) || {})
+              }
+            }
+          };
+          try {
+            localStorage.setItem("tecnyoper_state_v4", JSON.stringify(appState));
+          } catch (e) {}
+          refreshAllViews();
+          if (!silent) await showNotice("Datos actualizados desde Firebase.", "Actualizado", "✅");
+        }
+      } catch (e) {
+        if (!silent) await showNotice("Error al descargar datos desde Firebase.", "Error de conexión", "❌");
+      }
+    }
+
+    function setupAutoSyncLoop() {
+      if (autoSyncInterval) clearInterval(autoSyncInterval);
+      if (appState.settings.firebaseUrl && appState.settings.autoSync !== false) {
+        syncPullFromFirebase(true);
+        autoSyncInterval = setInterval(() => {
+          syncPullFromFirebase(true);
+        }, 4000);
+      }
+    }
+
+    function refreshAllViews() {
+      loadSettingsUI();
+      populateSelects();
+      renderInventoryTable();
+      renderClientsTable();
+      renderSavedDocsTable();
+      renderAccountingTable();
+      renderInvoicePreview();
+    }
+
+    // ==================== INICIALIZACIÓN ====================
+    function initApp() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById("docDate").value = today;
+      document.getElementById("accDate").value = today;
+      document.getElementById("prodCode").value = generateNextProductCode();
+
+      checkLockOnStartup();
+      refreshAllViews();
+      setupAutoSyncLoop();
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
